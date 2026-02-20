@@ -1,0 +1,20 @@
+schema: '2.0'
+stages:
+  data_pipeline:
+    cmd: python scripts/run_data_pipeline.py
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: d9c339a9276351b91357431a6e715415.dir
+      size: 2020416812
+      nfiles: 5
+    - path: scripts/run_data_pipeline.py
+      hash: md5
+      md5: 971fb06439aad5c8e88beacdab56ac42
+      size: 1245
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 428dc3a95fb5c5e8635d9e7c8ca3db4f.dir
+      size: 1469048736
+      nfiles: 4
