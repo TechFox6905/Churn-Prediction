@@ -1,0 +1,8 @@
+stages:
+  data_pipeline:
+    cmd: python scripts/run_data_pipeline.py
+    deps:
+    - data/raw
+    - scripts/run_data_pipeline.py
+    outs:
+    - data/processed
