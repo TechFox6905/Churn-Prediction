@@ -13,3 +13,19 @@ data:
     members: members_v3.csv
     transactions: transactions_v2.csv
     user_logs: user_logs_v2.csv
+
+split:
+  strategy: time_based
+  train_end: "2017-04-20"
+  val_end: "2017-05-15"
+  test_end: "2017-07-01"  # latest data as test
+
+model:
+  type: lightgbm
+  random_state: 42
+  params_file: configs/model_params.yaml
+
+mlflow:
+  experiment_name: kkbox_churn
+  tracking_uri: http://localhost:5000
+  artifact_path: models/artifacts
