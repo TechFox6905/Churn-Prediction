@@ -50,6 +50,11 @@ def build_features(
     base = build_base_features(
         train, members, transactions, churn_horizon_days
     )
+    base = train[["msno", "expiration_date", "cutoff_date"]].merge(
+        base,
+        on="msno",
+        how="left"
+    )
     trx = build_transaction_features(
         train, transactions, churn_horizon_days
     )
@@ -69,10 +74,23 @@ def build_features(
 
     # Restore is_churn if present
     if "is_churn" in train.columns:
-        labels = train[["msno", "is_churn"]].drop_duplicates()
-        out = out.merge(labels, on="msno", how="left")
+        out = out.merge(
+        train[["msno", "expiration_date", "is_churn"]],
+        on=["msno", "expiration_date"],
+        how="left"
+    )
 
     logger.info("Feature pipeline complete: shape=%s", out.shape)
+
+    out = out[
+        [
+            "msno",
+            "expiration_date",
+            "cutoff_date",
+            *FEATURE_COLUMNS,
+            "is_churn",
+        ]
+    ]
     return out
 
 
@@ -103,7 +121,30 @@ def run_feature_pipeline(
     )
     churn_horizon = config["project"]["churn_horizon_days"]
 
+    train_ids = pd.read_parquet(processed_path / "splits/train_ids.parquet")
+    val_ids = pd.read_parquet(processed_path / "splits/val_ids.parquet")
+    test_ids = pd.read_parquet(processed_path / "splits/test_ids.parquet")
+
+    reference = pd.concat([train_ids, val_ids, test_ids], ignore_index=True)
+
     train = pd.read_parquet(processed_path / "train.parquet")
+
+    labels = train[["msno", "is_churn"]]
+
+    reference = reference.merge(labels, on="msno", how="left")
+
+    # Only mark churn on the last expiration
+    reference["is_last_expiration"] = (
+        reference.groupby("msno")["expiration_date"]
+        .transform("max") == reference["expiration_date"]
+    )
+
+    reference["is_churn"] = reference["is_churn"].where(
+        reference["is_last_expiration"], 0
+    )
+
+    reference = reference.drop(columns="is_last_expiration")
+
     if nrows:
         train = train.head(nrows)
 
@@ -112,9 +153,9 @@ def run_feature_pipeline(
     user_logs = pd.read_parquet(processed_path / "user_logs.parquet")
 
     features = build_features(
-        train, members, transactions, user_logs,
-        churn_horizon_days=churn_horizon,
-    )
+    reference, members, transactions, user_logs,
+    churn_horizon_days=churn_horizon,
+)
 
     if output_path:
         output_path = Path(output_path)

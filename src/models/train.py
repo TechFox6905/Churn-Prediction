@@ -24,6 +24,7 @@ from src.features.schema import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_F
 from src.models.metrics import classification_metrics
 from src.utils.config import get_project_root, load_yaml, resolve_path
 
+
 logger = logging.getLogger(__name__)
 
 
@@ -60,7 +61,7 @@ def _build_split_matrices(
     feature_cols = FEATURE_COLUMNS
 
     for name, ids in splits.items():
-        df = ids.merge(features, on="msno", how="inner")
+        df = ids.merge(features, on=["msno", "expiration_date"], how="inner")
         if "is_churn" not in df.columns:
             raise ValueError("Features must contain 'is_churn' label for training.")
 
@@ -143,7 +144,8 @@ def train_lightgbm(
     early_stopping_rounds = lgb_cfg.pop("early_stopping_rounds", 50)
     lgb_cfg.setdefault("objective", "binary")
     lgb_cfg.setdefault("metric", "auc")
-    lgb_cfg["scale_pos_weight"] = _class_weights(y_train)
+    scale_pos_weight = _class_weights(y_train)
+    lgb_cfg["scale_pos_weight"] = scale_pos_weight
 
     model = lgb.LGBMClassifier(**lgb_cfg)
 
@@ -169,6 +171,28 @@ def train_lightgbm(
 
     metrics = classification_metrics(y_val, val_proba)
     logger.info("LightGBM val metrics: %s", metrics)
+
+    # temp
+    print("\n===== CLASS IMBALANCE =====")
+    print("Positive samples:", y_train.sum())
+    print("Negative samples:", len(y_train) - y_train.sum())
+    print("scale_pos_weight:", scale_pos_weight)
+    print("===========================\n")
+
+    print("\n===== PREDICTION DISTRIBUTION =====")
+    print("Mean probability:", val_proba.mean())
+    print("Min probability:", val_proba.min())
+    print("Max probability:", val_proba.max())
+    print("===================================\n")
+
+    from sklearn.metrics import confusion_matrix
+
+    val_pred = (val_proba > 0.5).astype(int)
+
+    print("\n===== CONFUSION MATRIX =====")
+    print(confusion_matrix(y_val, val_pred))
+    print("============================\n")
+
     return model, metrics
 
 
@@ -254,6 +278,17 @@ def train_models() -> Dict[str, Dict[str, float]]:
             mlflow.log_artifact(str(fi_path), artifact_path="analysis")
         except Exception as exc:  # pragma: no cover - best-effort logging
             logger.warning("Failed to log feature importance: %s", exc)
+
+    # temp
+    matrices = _build_split_matrices(features, splits)
+
+    print("\n===== CHURN DISTRIBUTION =====")
+    print("Train churn rate:", matrices["train"]["y"].mean())
+    print("Validation churn rate:", matrices["val"]["y"].mean())
+    print("Test churn rate:", matrices["test"]["y"].mean())
+    print("==============================\n")
+
+
 
     return {
         "logistic_val": lr_val_metrics,

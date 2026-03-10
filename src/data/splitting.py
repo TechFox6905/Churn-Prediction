@@ -81,14 +81,17 @@ def build_user_reference_dates(
     Returns:
         DataFrame with columns: msno, expiration_date, cutoff_date.
     """
-    expirations = (
-        transactions.groupby("msno", as_index=False, observed=True)["membership_expire_date"]
-        .max()
-        .rename(columns={"membership_expire_date": "expiration_date"})
+    # Remove unrealistic expiration dates (sentinel values like 20361015)
+    transactions = transactions[
+        transactions["membership_expire_date"] < 20200000
+    ]
+
+    expirations = transactions[["msno", "membership_expire_date"]].rename(
+    columns={"membership_expire_date": "expiration_date"}
     )
 
-    users = train[["msno"]].drop_duplicates()
-    ref = users.merge(expirations, on="msno", how="left")
+    # Only keep rows for users present in training labels
+    ref = expirations.merge(train[["msno"]], on="msno", how="inner")
     ref["cutoff_date"] = _subtract_days_yyyymmdd(ref["expiration_date"], churn_horizon_days)
 
     logger.info("Built user reference dates: shape=%s", ref.shape)
